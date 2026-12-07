@@ -166,9 +166,48 @@ python tuftformer2.py                          # all three models, roughly 2 h o
 python tuftformer2.py --models Qwen/Qwen3-1.7B # one model
 ```
 
-## Results of v2
+## Results of v2: P26 and P27 do not hold (0 of 3 each)
 
-*Not run yet.*
+All three models were trained for 600 steps per condition and evaluated on 512 held-out sequences of
+256 tokens of detokenised WikiText-103. The table shows held-out loss in nats per token.
+
+| | frozen | adapter | +topdown | +lateral | +foreign |
+|---|---|---|---|---|---|
+| Qwen3-1.7B | 3.2333 | 2.8871 | **2.8852** | 2.8855 | 2.8861 |
+| SmolLM2-1.7B | 2.6789 | 2.4926 | 2.4911 | **2.4909** | 2.4920 |
+| OLMo-2-1B | 2.8058 | 2.6716 | **2.6709** | 2.6725 | 2.6712 |
+
+| | P26: lateral − topdown | P27: foreign − topdown | adapter − topdown |
+|---|---|---|---|
+| Qwen3 | +0.0003 [−0.0006, +0.0012] | +0.0009 [−0.0001, +0.0018] | +0.0019 [+0.0010, +0.0028] |
+| SmolLM2 | −0.0002 [−0.0013, +0.0008] | +0.0009 [+0.0000, +0.0017] | +0.0014 [+0.0007, +0.0022] |
+| OLMo-2 | +0.0016 [+0.0008, +0.0025] | +0.0003 [−0.0005, +0.0011] | +0.0007 [−0.0001, +0.0015] |
+
+**Verdict.** The top-down path adds at most 0.002 nats per token on top of an ordinary adapter. That
+is 1/5 of the pre-registered minimum. A second adapter path of the same size, with no new
+information, does as well in two of the three models. On ordinary next-word prediction, a frozen
+model gets essentially nothing from its own late-layer state through a small gated tuft.
+
+**Where the top-down gate opened.** In Qwen and OLMo it opened almost only at the end of a paragraph
+(`'.\n\n'` 0.93–0.95, `'".\n\n'` 0.95), where the next token starts a new paragraph. Elsewhere it
+was nearly shut: the mean gate was 0.07–0.12, and close to 0.00 at content words such as *album*,
+*election* and *king*. SmolLM2's gate also opened most at `'\n\n'` (0.97).
+
+**Rumination.** A second loop made Qwen and SmolLM2 very slightly worse (+0.002 to +0.003) and left
+OLMo unchanged. Loops do not help here.
+
+**Ordinary adapter.** Even on clean text, the adapter alone cuts loss by 0.13–0.35 nats per token,
+so the frozen models are still adapting to Wikipedia's style. That gain is the same for every
+condition, so it does not affect P26 and P27.
+
+**Reading** (an interpretation, not tested). On ordinary text, the late layers' state at position *t*
+is mostly the prediction for *t*+1, and the model's own upper layers already use it to produce the
+logits. Sending it back down gives the early layers little they do not already get on the way up.
+A top-down signal should matter only where one pass of depth is not enough. The known case is
+two-hop queries ("the spouse of the performer of *Imagine* is…"). There, Biran et al. (2024,
+*Hopping Too Late*) found that "back-patching" a later layer's state into an earlier layer fixes a
+large share of the failures. That is the same move as this tuft, with an oracle choice of layers
+instead of a learned gate, and it is the setting where TuftFormer would have to show something.
 
 ## References
 
@@ -176,6 +215,7 @@ python tuftformer2.py --models Qwen/Qwen3-1.7B # one model
 - Fan, A. et al. (2020). Addressing Some Limitations of Transformers with Feedback Memory. arXiv:2002.09402.
 - Dehghani, M. et al. (2018). Universal Transformers. arXiv:1807.03819.
 - Hao, S. et al. (2024). Training Large Language Models to Reason in a Continuous Latent Space (Coconut). arXiv:2412.06769.
+- Biran, E. et al. (2024). Hopping Too Late: Exploring the Limitations of Large Language Models on Multi-Hop Queries.
 - Merity, S. et al. (2016). Pointer Sentinel Mixture Models (WikiText-103). arXiv:1609.07843.
 
 Antti Luode with Claude (Opus 5.5).
