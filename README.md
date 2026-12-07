@@ -101,7 +101,72 @@ runs are skipped on restart.
 `python tuftformer.py --smoke` checks the plumbing only. It runs on a tiny *random* model that has
 nothing to use, so its numbers mean nothing.
 
-## Results
+## Results of v1 (preliminary: Qwen3-1.7B only, 300 steps, not the pre-registered 1,000 × 3 models)
+
+| condition | held-out loss | loop 2 | loop 3 | mean gate |
+|---|---|---|---|---|
+| frozen | 3.3071 | | | |
+| topdown | 2.6650 | 2.6803 | 2.6783 | 0.20 |
+| lateral | **2.6621** | 2.6621 | 2.6621 | 0.22 |
+| foreign | 2.6871 | 2.6950 | 2.6942 | 0.09 |
+
+- **P24:** lateral − topdown = **−0.0029** nats/token, 95% interval [−0.0045, −0.0012]. The plain
+  adapter beat the tuft, so this fails.
+- **P25:** foreign − topdown = +0.0222 [+0.0187, +0.0258]. It passes for this model, but see below:
+  it says less than it seems.
+
+**What happened** (diagnosis by Sol and Neon, confirmed in the log). Every condition, including the
+one fed another text's state, cut the loss by about 0.62–0.64 nats/token. That is far too large for
+top-down information. The gate shows where it came from: it opened most at `' @'` (0.92), `'-'`
+(0.90), `'.@'` (0.86), `' .'` and `',@'`. These are WikiText-103's tokenisation artefacts
+(`@-@`, `@,@`, a space before punctuation), which the frozen models were not trained on. Any small
+path into layer 7 learns them first, and that gain swamps everything else.
+
+The foreign path "lost" mainly because it was fed noise, and its gate learned to close (0.09).
+So P25 passing here shows that another text's state is harmful. It does not show that the model's
+own state is useful.
+
+**Rumination:** a second loop made the tuft slightly *worse* (2.665 → 2.680), and a third did not
+recover. This is the overshoot Neon mentioned: a tuft trained for one pass drifts when it is fed its
+own output.
+
+**Verdict on v1:** the design was confounded, so the full three-model run of P24/P25 was not spent
+on it. **P24 is withdrawn as untestable in this design**, and the failing Qwen number above stays on
+record. It is not counted as a pass, and not as a clean fail either.
+
+## v2: what does top-down add *on top of* an adapter? (pre-registered before any v2 run)
+
+`tuftformer2.py` removes the confound twice over:
+
+1. The text is **detokenised** (`@-@` → `-`, ` , ` → `, ` and so on, using the standard rules).
+2. **Every condition gets the same ordinary adapter path** (its source is the receiving layer
+   itself). What is compared is only what a *second* path of the same size adds on top of it.
+
+| condition | second path's source |
+|---|---|
+| adapter | none |
+| **adapter+topdown** | pass-1 late-layer state, same text, same position (the tuft) |
+| adapter+lateral | the receiving state again (a second adapter path; parameter-matched control) |
+| adapter+foreign | the late-layer state of another text in the batch |
+
+Each model is trained for 600 steps per condition and evaluated on 512 held-out sequences of 256
+tokens.
+
+**P26:** for adapter+lateral − adapter+topdown, the per-sequence bootstrap 95% interval is above 0
+**and** the mean gain is ≥ 0.01 nats/token, in at least two of three families.
+
+**P27:** the same rule for adapter+foreign − adapter+topdown.
+
+**Reported, not predicted:** adapter+topdown against the adapter alone; loops 2 and 3; and the
+tokens where the top-down path's gate opens. If that gate again opens mostly at punctuation, P26
+is not evidence of top-down *content* even if it passes.
+
+```
+python tuftformer2.py                          # all three models, roughly 2 h on the RTX 3060
+python tuftformer2.py --models Qwen/Qwen3-1.7B # one model
+```
+
+## Results of v2
 
 *Not run yet.*
 
