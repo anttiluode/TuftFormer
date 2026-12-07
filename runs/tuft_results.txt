@@ -1,0 +1,31 @@
+TuftFormer: top-down input from a frozen model's own late layer into an early layer, through a gated tuft
+  P24: topdown beats lateral (adapter control) on held-out loss: per-sequence bootstrap 95% interval above 0
+       and mean gain >= 0.01 nats/token, in at least two of three families.
+  P25: topdown beats foreign (another text's late state), same rule, in at least two of three families.
+[Qwen3-1.7B] loading Qwen/Qwen3-1.7B
+[Qwen3-1.7B] 28 layers, width 2048: top-down from h_21 (depth 0.75) into h_7 (depth 0.25); 8000 training and 183 held-out sequences of 256 tokens
+  topdown: training 264,193 tuft parameters, 300 steps
+    topdown  step   100/300  loss 2.7735  gate 0.176  73s
+    topdown  step   200/300  loss 2.6756  gate 0.183  146s
+    topdown  step   300/300  loss 2.6340  gate 0.181  218s
+    held-out loss  frozen 3.3071   loop 1: 2.6650  loop 2: 2.6803  loop 3: 2.6783   (mean gate 0.201)
+       gate opens most at: ' @':0.92, '-':0.90, '.@':0.86, ' .':0.71, '@':0.71, ',@':0.71, " '":0.63, ' �':0.57, ' "':0.53, 'amar':0.47, ' /':0.45, ' :':0.44
+       gate opens least at: ' River':0.02, ' during':0.03, ' through':0.04, ' stage':0.04, ' Australian':0.05, ' out':0.05, ' between':0.05, ' its':0.06, ' their':0.06, ' South':0.06, ' ships':0.06, ' following':0.06
+  lateral: training 264,193 tuft parameters, 300 steps
+    lateral  step   100/300  loss 2.7736  gate 0.223  71s
+    lateral  step   200/300  loss 2.6755  gate 0.177  141s
+    lateral  step   300/300  loss 2.6335  gate 0.183  211s
+    held-out loss  frozen 3.3071   loop 1: 2.6621  loop 2: 2.6621  loop 3: 2.6621   (mean gate 0.220)
+  foreign: training 264,193 tuft parameters, 300 steps
+    foreign  step   100/300  loss 2.7902  gate 0.103  70s
+    foreign  step   200/300  loss 2.6975  gate 0.081  140s
+    foreign  step   300/300  loss 2.6586  gate 0.082  211s
+    held-out loss  frozen 3.3071   loop 1: 2.6871  loop 2: 2.6950  loop 3: 2.6942   (mean gate 0.088)
+  Qwen3-1.7B:
+     topdown  frozen 3.3071 -> tuft 2.6650
+     lateral  frozen 3.3071 -> tuft 2.6621
+     foreign  frozen 3.3071 -> tuft 2.6871
+     P24 lateral - topdown: -0.0029 nats/token [-0.0045, -0.0012]  no
+     P25 foreign - topdown: +0.0222 nats/token [+0.0187, +0.0258]  pass
+  P24 DOES NOT HOLD (0)   P25 DOES NOT HOLD (1)
+
